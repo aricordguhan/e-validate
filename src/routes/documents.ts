@@ -13,10 +13,25 @@ import { documentXml } from '../services/documentXmlService.js';
 import { listDocuments } from '../services/documentListService.js';
 import { documentHistory } from '../services/documentHistoryService.js';
 import { documentPushContent, listDocumentPushes } from '../services/documentPushService.js';
+import { exportDocumentsCsv } from '../services/documentExportService.js';
+import {
+  BULK_LIMIT,
+  bulkDocuments,
+  cancelDocument,
+  checkStatus,
+} from '../services/documentActionsService.js';
 import { printableInvoice } from '../services/printableInvoice.js';
 import { companyParam } from '../services/permissions.js';
 
 const DiscardSchema = z.strictObject({ reason: z.string().trim().max(200).optional() });
+const BulkSchema = z.strictObject({
+  action: z.enum(['submit', 'revalidate', 'discard', 'cancel']),
+  ids: z
+    .array(z.string().regex(/^[a-f0-9]{24}$/i))
+    .min(1)
+    .max(BULK_LIMIT),
+  reason: z.string().trim().max(200).optional(),
+});
 
 // /api/v1/documents (cockpit side): list, view, edit and fix. Users reach only their own documents (404 otherwise).
 export function createDocumentsRouter(settings: AuthSettings): Router {
@@ -31,6 +46,61 @@ export function createDocumentsRouter(settings: AuthSettings): Router {
           req.user!,
           companyParam(req.user!, req.query as Record<string, unknown>),
           req.query as Record<string, unknown>,
+        ),
+      );
+    }),
+  );
+
+  // Fixed paths first: '/export.csv' and '/bulk' are not document IDs.
+  router.get(
+    '/export.csv',
+    asyncRoute(async (req, res) => {
+      const query = req.query as Record<string, unknown>;
+      const csv = await exportDocumentsCsv(req.user!, companyParam(req.user!, query), query);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="documents.csv"');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(csv);
+    }),
+  );
+
+  router.post(
+    '/bulk',
+    validateBody(BulkSchema),
+    asyncRoute(async (req, res) => {
+      const body = req.body as z.infer<typeof BulkSchema>;
+      res.json(
+        await bulkDocuments(
+          req.user!,
+          body.action,
+          [...new Set(body.ids)],
+          body.reason,
+          companyParam(req.user!, req.query as Record<string, unknown>),
+        ),
+      );
+    }),
+  );
+
+  // Cancel at authority: refused as the old app does (nothing changes). Status: what this app knows, no DRC call.
+  router.post(
+    '/:id/cancel',
+    asyncRoute(async (req, _res) => {
+      await cancelDocument(
+        req.user!,
+        String(req.params.id),
+        companyParam(req.user!, req.query as Record<string, unknown>),
+      );
+    }),
+  );
+
+  router.post(
+    '/:id/check-status',
+    asyncRoute(async (req, res) => {
+      res.json(
+        await checkStatus(
+          req.user!,
+          String(req.params.id),
+          companyParam(req.user!, req.query as Record<string, unknown>),
         ),
       );
     }),

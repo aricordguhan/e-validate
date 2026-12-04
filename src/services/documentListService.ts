@@ -8,12 +8,12 @@ import { oneOf, optionalText } from '../utils/query.js';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const OBJECT_ID = /^[a-f0-9]{24}$/;
 
-export async function listDocuments(
+// The Cockpit filter for one actor and query. Shared by the list and the CSV export, so both see the same documents.
+export function listFilter(
   actor: AuthUser,
   companyParam: string | undefined,
   query: Record<string, unknown>,
-) {
-  const page = parsePage(query);
+): Record<string, unknown> {
   const filter: Record<string, unknown> = { ...scopeFilter(actor, companyParam) };
 
   const status = oneOf(query.status, DOCUMENT_STATUSES);
@@ -36,6 +36,16 @@ export async function listDocuments(
   if (from && DATE.test(from)) filter.issueDate = { ...(filter.issueDate as object), $gte: new Date(from) };
   if (to && DATE.test(to))
     filter.issueDate = { ...(filter.issueDate as object), $lte: new Date(`${to}T23:59:59Z`) };
+  return filter;
+}
+
+export async function listDocuments(
+  actor: AuthUser,
+  companyParam: string | undefined,
+  query: Record<string, unknown>,
+) {
+  const page = parsePage(query);
+  const filter = listFilter(actor, companyParam, query);
 
   const [rows, total] = await Promise.all([
     Document.find(filter)
