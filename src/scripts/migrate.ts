@@ -1,9 +1,10 @@
 // Runs the pending data migrations against MONGODB_URI (npm run db:migrate). Each migration is idempotent.
 import { connectDb, disconnectDb } from '../db.js';
 import { loadConfig } from '../config.js';
-import { Batch, Document } from '../models/index.js';
+import { Batch, Document, DrcPush } from '../models/index.js';
 import { renameBatchErrors } from '../migrations/batchErrors.js';
 import { backfillEdocIds } from '../migrations/edocIds.js';
+import { encryptLegacyPushBodies } from '../migrations/pushBodies.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -15,6 +16,8 @@ async function main(): Promise<void> {
     );
     const edocIds = await backfillEdocIds(Document);
     process.stdout.write(`documents: edocId set on ${edocIds}\n`);
+    const bodies = await encryptLegacyPushBodies(DrcPush, config.userDataKeys);
+    process.stdout.write(`drc pushes: body encrypted on ${bodies}\n`);
   } finally {
     await disconnectDb();
   }

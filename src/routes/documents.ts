@@ -12,6 +12,7 @@ import { resubmitDocument, submitDocument } from '../services/submitService.js';
 import { documentXml } from '../services/documentXmlService.js';
 import { listDocuments } from '../services/documentListService.js';
 import { documentHistory } from '../services/documentHistoryService.js';
+import { documentPushContent, listDocumentPushes } from '../services/documentPushService.js';
 import { companyParam } from '../services/permissions.js';
 
 const DiscardSchema = z.strictObject({ reason: z.string().trim().max(200).optional() });
@@ -146,6 +147,37 @@ export function createDocumentsRouter(settings: AuthSettings): Router {
           companyParam(req.user!, req.query as Record<string, unknown>),
         ),
       );
+    }),
+  );
+
+  // The SAP DRC messages of this document (Attachments tab), and one message's business XML (view or download).
+  router.get(
+    '/:id/pushes',
+    asyncRoute(async (req, res) => {
+      res.json(
+        await listDocumentPushes(
+          req.user!,
+          String(req.params.id),
+          companyParam(req.user!, req.query as Record<string, unknown>),
+        ),
+      );
+    }),
+  );
+
+  router.get(
+    '/:id/pushes/:pushId/content',
+    asyncRoute(async (req, res) => {
+      const { content, fileName } = await documentPushContent(
+        req.user!,
+        String(req.params.id),
+        String(req.params.pushId),
+        settings.userDataKeys,
+        companyParam(req.user!, req.query as Record<string, unknown>),
+      );
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      if (req.query.download === '1')
+        res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.send(content);
     }),
   );
 

@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 import { DRC_PUSH_KINDS, DRC_PUSH_PROCESSING } from '../shared/index.js';
+import { EncryptedValueSchema } from './schemaParts.js';
 
 const drcPushSchema = new Schema(
   {
@@ -7,8 +8,11 @@ const drcPushSchema = new Schema(
     companyId: { type: Schema.Types.ObjectId, ref: 'Company', default: null },
     ownerId: { type: Schema.Types.ObjectId, default: null },
     sha256: { type: String, required: true, match: [/^[a-f0-9]{64}$/, 'sha256 must be 64 hex characters'] },
-    // Full SOAP body, kept as evidence. Not loaded unless asked for.
-    rawBody: { type: String, required: true, select: false },
+    // Full SOAP body, kept as evidence: AES-256-GCM with the user-data key ring (security/crypto.ts).
+    // Not loaded unless asked for. Written by services/drcPushBody.ts only.
+    rawBodyEnc: { type: EncryptedValueSchema, required: true, select: false },
+    // Size of the body before encryption, for the document's message list.
+    bodyBytes: { type: Number, min: 0 },
     systemId: { type: String, maxlength: 60 },
     action: { type: String, maxlength: 60 },
     documentType: { type: String, maxlength: 60 },

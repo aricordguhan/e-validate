@@ -94,6 +94,7 @@ export function createDrcPushLogRouter(settings: AuthSettings, deps: DrcRouteDep
           req.user!,
           String(req.params.id),
           companyParam(req.user!, req.query as Record<string, unknown>),
+          deps.keys,
         ),
       );
     }),

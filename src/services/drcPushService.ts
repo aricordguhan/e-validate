@@ -15,6 +15,7 @@ import { documentFields } from './ingestService.js';
 import { writeAudit } from './auditService.js';
 import type { AppLogger } from '../utils/logger.js';
 import type { Types } from 'mongoose';
+import { openPushBody, sealPushBody } from './drcPushBody.js';
 
 export interface PushReply {
   status: 'SUCCESS' | 'FAILURE';
@@ -303,6 +304,7 @@ export async function receivePush(
 ): Promise<{ reply: PushReply; duplicate: boolean; pushId: string | null }> {
   const sha256 = sha256Hex(raw);
   if (await DrcPush.exists({ sha256 })) return { reply: OK, duplicate: true, pushId: null };
+  const sealed = sealPushBody(raw, ctx.keys);
 
   let parsed: ParsedPush;
   try {
@@ -312,7 +314,8 @@ export async function receivePush(
     try {
       const stored = await DrcPush.create({
         sha256,
-        rawBody: raw,
+        rawBodyEnc: sealed.enc,
+        bodyBytes: sealed.bytes,
         systemId: ctx.systemId || null,
         kind: 'unknown',
         processing: { status: 'failed', error: 'The message could not be read.' },
@@ -333,7 +336,8 @@ export async function receivePush(
       companyId,
       ownerId: null,
       sha256,
-      rawBody: raw,
+      rawBodyEnc: sealed.enc,
+      bodyBytes: sealed.bytes,
       systemId: ctx.systemId || null,
       action: parsed.action.slice(0, 60) || null,
       documentType: parsed.documentType.slice(0, 60) || null,
@@ -388,9 +392,9 @@ export async function receivePush(
 
 // Re-runs the mapping for a stored push (superadmin, after a fix). The stored body is the source.
 export async function reprocessPush(pushId: string, ctx: PushContext): Promise<{ status: string }> {
-  const push = await DrcPush.findById(pushId).select('+rawBody');
+  const push = await DrcPush.findById(pushId).select('+rawBodyEnc');
   if (!push) throw new Error('push not found');
-  const parsed = parsePushEnvelope(push.rawBody);
+  const parsed = parsePushEnvelope(openPushBody(push.rawBodyEnc, ctx.keys));
   const company = push.companyId
     ? await Company.findById(push.companyId).select('_id').lean()
     : await companyFor(parsed);

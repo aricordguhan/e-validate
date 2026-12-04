@@ -9,6 +9,8 @@ import { createLogger } from '../src/utils/logger.js';
 import { Batch, DrcPush, IncomingDocument } from '../src/models/index.js';
 import { startTestDb, type TestDb } from './helpers/testDb.js';
 import { testSettings } from './helpers/settings.js';
+import { encryptValue } from '../src/security/crypto.js';
+import { testKeyRing } from './helpers/testDb.js';
 import { makeCompany, makeUser } from './helpers/people.js';
 import { as, signIn, type Actor } from './helpers/api.js';
 import { rawPost } from './helpers/raw.js';
@@ -157,7 +159,7 @@ function pushFor(companyId: Types.ObjectId, tag: string) {
   return {
     companyId,
     sha256: sha(`push-${tag}-${companyId}`),
-    rawBody: '<soap:Envelope/>',
+    rawBodyEnc: encryptValue('<soap:Envelope/>', testKeyRing()),
     kind: 'delivery' as const,
     processing: { status: 'processed' as const },
     receivedAt: new Date(),

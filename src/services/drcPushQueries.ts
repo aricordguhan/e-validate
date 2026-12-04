@@ -1,6 +1,8 @@
 // Read side of the push log. Scope: scopeFilter with the company picked (superadmin) or the own company.
 import { DrcPush } from '../models/index.js';
 import { parsePushEnvelope } from '../drc/push.js';
+import type { EncryptedValue, KeyRing } from '../security/crypto.js';
+import { openPushBody } from './drcPushBody.js';
 import { scopeFilter, type AuthUser } from '../security/scope.js';
 import { notFound, parseObjectId } from './permissions.js';
 
@@ -36,22 +38,23 @@ export async function listPushes(actor: AuthUser, companyId: string | undefined,
 }
 
 // The business XML inside a stored push, or null when it cannot be read.
-function decodedContent(raw: string): string | null {
+function decodedContent(enc: EncryptedValue | undefined, keys: KeyRing): string | null {
+  if (!enc) return null;
   try {
-    return parsePushEnvelope(raw).content || null;
+    return parsePushEnvelope(openPushBody(enc, keys)).content || null;
   } catch {
     return null;
   }
 }
 
 // One push with its decoded business content (the SOAP body is not returned).
-export async function getPush(actor: AuthUser, id: string, companyId: string | undefined) {
+export async function getPush(actor: AuthUser, id: string, companyId: string | undefined, keys: KeyRing) {
   const push = await DrcPush.findOne({ _id: parseObjectId(id), ...scopeFilter(actor, companyId) })
-    .select({ ...SUMMARY, rawBody: 1 })
+    .select({ ...SUMMARY, rawBodyEnc: 1 })
     .lean();
   if (!push) throw notFound();
-  const content = decodedContent(push.rawBody);
-  const { rawBody: _raw, ...rest } = push;
+  const content = decodedContent(push.rawBodyEnc, keys);
+  const { rawBodyEnc: _enc, ...rest } = push;
   return { ...rest, id: String(push._id), _id: undefined, content };
 }
 
