@@ -167,7 +167,14 @@ export const AuthorityResponseSchema = new Schema(
   {
     responseCode: { type: String, maxlength: 30 },
     issues: {
-      type: [{ code: { type: String, maxlength: 60 }, text: { type: String, maxlength: 1000 } }],
+      type: [
+        {
+          code: { type: String, maxlength: 60 },
+          text: { type: String, maxlength: 1000 },
+          // The XPath location the authority gave (cac:LineReference/cbc:LineID), when it gave one.
+          path: { type: String, maxlength: 200 },
+        },
+      ],
       default: [],
     },
     pushId: { type: Schema.Types.ObjectId, ref: 'DrcPush' },

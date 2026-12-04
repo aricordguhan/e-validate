@@ -11,6 +11,7 @@ import { applyFix } from '../validation/fixes.js';
 import { writeAudit } from './auditService.js';
 import { documentFields, participantOf } from './ingestService.js';
 import { notFound, parseObjectId } from './permissions.js';
+import { compareTotals } from './totalsComparison.js';
 
 // Statuses in which a person may still change a document. Submitted and later are final for editing.
 const EDITABLE = ['VALIDATION_FAILED', 'READY'] as const;
@@ -121,45 +122,128 @@ export function docToInput(doc: {
   });
 }
 
-export function documentDetail(doc: {
+// Decimal128 values leave the API as plain decimal text ("105.00").
+function money(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value);
+}
+
+function instant(value: Date | null | undefined): string | null {
+  return value ? value.toISOString() : null;
+}
+
+interface DetailSource {
   _id: Types.ObjectId;
+  edocId?: string | null;
   docType: string;
   docNumber: string;
   uuid: string;
   status: string;
   issueDate: Date;
+  issueTime?: string | null;
   dueDate?: Date | null;
   currency: string;
   seller: unknown;
   buyer: unknown;
   lines: unknown[];
-  totals?: unknown;
+  totals?: {
+    lineExtension?: unknown;
+    taxExclusive?: unknown;
+    vatTotal?: unknown;
+    taxInclusive?: unknown;
+    payable?: unknown;
+    vatBreakdown?: unknown;
+  } | null;
+  declaredTotals?: { net?: unknown; tax?: unknown; gross?: unknown; payable?: unknown } | null;
+  customizationId?: string | null;
+  profileId?: string | null;
+  taxCurrency?: string | null;
+  batchId?: Types.ObjectId | null;
   validation: unknown[];
+  submission?: {
+    attempts?: number;
+    submittedAt?: Date | null;
+    lastError?: string | null;
+    drcMessageId?: string | null;
+  } | null;
+  delivery?: { status?: string; at?: Date | null } | null;
+  tdd?: { status?: string; at?: Date | null } | null;
+  authorityResponse?: {
+    responseCode?: string;
+    issues?: { code?: string; text?: string; path?: string }[];
+    at?: Date | null;
+  } | null;
   ftaVerdict?: string | null;
   lockedAt?: Date | null;
   sourceSystem: string;
   ownerType: string;
   createdAt?: Date;
-}) {
+}
+
+export function documentDetail(doc: DetailSource) {
+  const totals = doc.totals
+    ? {
+        lineExtension: money(doc.totals.lineExtension),
+        taxExclusive: money(doc.totals.taxExclusive),
+        vatTotal: money(doc.totals.vatTotal),
+        taxInclusive: money(doc.totals.taxInclusive),
+        payable: money(doc.totals.payable),
+        vatBreakdown: doc.totals.vatBreakdown ?? [],
+      }
+    : null;
+  const declaredTotals = doc.declaredTotals
+    ? {
+        net: money(doc.declaredTotals.net),
+        tax: money(doc.declaredTotals.tax),
+        gross: money(doc.declaredTotals.gross),
+        payable: money(doc.declaredTotals.payable),
+      }
+    : null;
   return {
     id: String(doc._id),
+    edocId: doc.edocId ?? null,
     docType: doc.docType,
     docNumber: doc.docNumber,
     uuid: doc.uuid,
     status: doc.status,
     issueDate: iso(doc.issueDate),
+    issueTime: doc.issueTime ?? null,
     dueDate: iso(doc.dueDate),
     currency: doc.currency,
+    customizationId: doc.customizationId ?? null,
+    profileId: doc.profileId ?? null,
+    taxCurrency: doc.taxCurrency ?? null,
+    batchId: doc.batchId ? String(doc.batchId) : null,
     seller: doc.seller,
     buyer: doc.buyer,
     lines: doc.lines,
-    totals: doc.totals,
+    totals,
+    declaredTotals,
+    totalsComparison: compareTotals(doc.declaredTotals, doc.totals),
     validation: doc.validation,
+    submission: {
+      attempts: doc.submission?.attempts ?? 0,
+      submittedAt: instant(doc.submission?.submittedAt),
+      lastError: doc.submission?.lastError ?? null,
+      drcMessageId: doc.submission?.drcMessageId ?? null,
+    },
+    delivery: { status: doc.delivery?.status ?? 'pending', at: instant(doc.delivery?.at) },
+    tdd: { status: doc.tdd?.status ?? 'pending', at: instant(doc.tdd?.at) },
+    authorityResponse: doc.authorityResponse
+      ? {
+          responseCode: doc.authorityResponse.responseCode ?? null,
+          issues: (doc.authorityResponse.issues ?? []).map((issue) => ({
+            code: issue.code ?? null,
+            text: issue.text ?? null,
+            path: issue.path ?? null,
+          })),
+          at: instant(doc.authorityResponse.at),
+        }
+      : null,
     ftaVerdict: doc.ftaVerdict ?? null,
-    lockedAt: doc.lockedAt ? doc.lockedAt.toISOString() : null,
+    lockedAt: instant(doc.lockedAt),
     sourceSystem: doc.sourceSystem,
     ownerType: doc.ownerType,
-    createdAt: doc.createdAt ? doc.createdAt.toISOString() : null,
+    createdAt: instant(doc.createdAt),
   };
 }
 

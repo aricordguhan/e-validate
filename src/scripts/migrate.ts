@@ -1,8 +1,9 @@
 // Runs the pending data migrations against MONGODB_URI (npm run db:migrate). Each migration is idempotent.
 import { connectDb, disconnectDb } from '../db.js';
 import { loadConfig } from '../config.js';
-import { Batch } from '../models/index.js';
+import { Batch, Document } from '../models/index.js';
 import { renameBatchErrors } from '../migrations/batchErrors.js';
+import { backfillEdocIds } from '../migrations/edocIds.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -12,6 +13,8 @@ async function main(): Promise<void> {
     process.stdout.write(
       `batches: renamed errors -> validationErrors in ${batches.renamed}, removed stray errors in ${batches.removed}\n`,
     );
+    const edocIds = await backfillEdocIds(Document);
+    process.stdout.write(`documents: edocId set on ${edocIds}\n`);
   } finally {
     await disconnectDb();
   }

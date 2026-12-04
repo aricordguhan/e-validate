@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 import { COUNTRIES, DOC_TYPES, DOCUMENT_STATUSES, FTA_VERDICTS, OWNER_TYPES } from '../shared/index.js';
+import { EDOC_ID_PATTERN, generateEdocId } from '../security/edocId.js';
 import {
   AttachmentSchema,
   AuthorityResponseSchema,
@@ -25,6 +26,8 @@ const documentSchema = new Schema(
     docNumber: { type: String, required: true, trim: true, maxlength: 64 },
     // cbc:UUID. Never omitted (DRC rejects with ibr-193-ae). Deterministic when DRC_UUID_MODE=hash.
     uuid: { type: String, required: true, maxlength: 64 },
+    // The eDocument ID shown in the Cockpit. Generated on save; existing rows get one from the migration.
+    edocId: { type: String, match: [EDOC_ID_PATTERN, 'edocId must look like EDOC-AE-XXXXXXXX'] },
     issueDate: { type: Date, required: true },
     issueTime: { type: String, match: [ISO_TIME_PATTERN, 'Time must be HH:MM:SS'] },
     dueDate: { type: Date },
@@ -87,6 +90,8 @@ documentSchema.index(
   { unique: true },
 );
 documentSchema.index({ uuid: 1 }, { unique: true });
+// Partial, so rows that the backfill has not reached yet do not collide on a missing value.
+documentSchema.index({ edocId: 1 }, { unique: true, partialFilterExpression: { edocId: { $exists: true } } });
 documentSchema.index({ companyId: 1, status: 1, createdAt: -1 });
 documentSchema.index({ companyId: 1, ownerId: 1, createdAt: -1 });
 documentSchema.index({ companyId: 1, sourceSystem: 1, createdAt: -1 });
@@ -100,6 +105,7 @@ documentSchema.index(
 );
 
 documentSchema.pre('validate', function () {
+  if (!this.edocId) this.edocId = generateEdocId();
   if (this.ownerType === 'erp' && this.batchId) {
     this.invalidate('batchId', 'ERP documents do not belong to an upload batch.');
   }

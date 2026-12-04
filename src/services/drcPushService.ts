@@ -210,6 +210,7 @@ async function applyToDocument(
             issues: mls.rules.map((rule) => ({
               code: (rule.code ?? 'MLS').slice(0, 60),
               text: rule.text.slice(0, 1000),
+              path: rule.path ? rule.path.slice(0, 200) : undefined,
             })),
             pushId,
             at: now,
