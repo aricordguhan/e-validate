@@ -157,3 +157,66 @@ describe('detail scope', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('revalidate', () => {
+  it('re-runs the rules: a stored field that became valid clears the issue and the document becomes READY', async () => {
+    const { actor } = await setup('rev1@a.example');
+    const body = { ...invoice('R-1'), seller: { ...invoice('R-1').seller, trn: '100 000 000 000 001' } };
+    const doc = await uploadOne(actor, body);
+    const before = await as(app, actor).get(`/api/v1/documents/${doc.id}`);
+    expect(before.body.status).toBe('VALIDATION_FAILED');
+
+    const same = await as(app, actor).post(`/api/v1/documents/${doc.id}/revalidate`);
+    expect(same.status).toBe(200);
+    expect(same.body.status).toBe('VALIDATION_FAILED');
+
+    await Document.updateOne(
+      { _id: new Types.ObjectId(doc.id) },
+      { $set: { 'seller.trn': '100000000000001' } },
+    );
+    const fixed = await as(app, actor).post(`/api/v1/documents/${doc.id}/revalidate`);
+    expect(fixed.status).toBe(200);
+    expect(fixed.body.status).toBe('READY');
+    expect(
+      fixed.body.validation.find((v: { ruleId: string }) => v.ruleId === 'AE-TRN-SELLER'),
+    ).toBeUndefined();
+  });
+
+  it('writes a document.revalidate audit entry', async () => {
+    const { actor } = await setup('rev2@a.example');
+    const doc = await uploadOne(actor, invoice('R-2'));
+    await as(app, actor).post(`/api/v1/documents/${doc.id}/revalidate`);
+    const { AuditLog } = await import('../src/models/index.js');
+    const entry = await AuditLog.findOne({ 'target.id': doc.id, action: 'document.revalidate' }).lean();
+    expect(entry).toBeTruthy();
+  });
+
+  it('a final (locked) document is refused with 409; a sent one too', async () => {
+    const { actor } = await setup('rev3@a.example');
+    const doc = await uploadOne(actor, invoice('R-3'));
+    await Document.updateOne(
+      { _id: new Types.ObjectId(doc.id) },
+      { $set: { ftaVerdict: 'AP', lockedAt: new Date(), status: 'ACCEPTED' } },
+    );
+    const locked = await as(app, actor).post(`/api/v1/documents/${doc.id}/revalidate`);
+    expect(locked.status).toBe(409);
+    expect(locked.body.error.code).toBe('locked');
+
+    const sent = await uploadOne(actor, invoice('R-4'));
+    await Document.updateOne({ _id: new Types.ObjectId(sent.id) }, { $set: { status: 'SUBMITTED' } });
+    const submitted = await as(app, actor).post(`/api/v1/documents/${sent.id}/revalidate`);
+    expect(submitted.status).toBe(409);
+    expect(submitted.body.error.code).toBe('not_editable');
+  });
+
+  it('another company gets 404', async () => {
+    const { actor } = await setup('rev4@a.example');
+    const doc = await uploadOne(actor, invoice('R-5'));
+    const other = await makeCompany();
+    await makeUser(settings, { role: 'admin', companyId: other._id, email: 'rev4@b.example' });
+    const res = await as(app, await signIn(app, 'rev4@b.example')).post(
+      `/api/v1/documents/${doc.id}/revalidate`,
+    );
+    expect(res.status).toBe(404);
+  });
+});

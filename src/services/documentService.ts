@@ -272,7 +272,7 @@ async function applyInput(
   actor: AuthUser,
   doc: Awaited<ReturnType<typeof loadScoped>>,
   merged: Record<string, unknown>,
-  action: 'document.edit' | 'document.fix',
+  action: 'document.edit' | 'document.fix' | 'document.revalidate',
   details: Record<string, string>,
 ) {
   const parsed = InvoiceInputSchema.safeParse(merged);
@@ -343,6 +343,19 @@ export async function editDocument(
   const saved = await applyInput(actor, doc, merged, 'document.edit', {
     fields: Object.keys(patch).join(','),
   });
+  return documentDetail(
+    (await Document.findById(saved._id).select('-payloadXml').lean()) as unknown as Parameters<
+      typeof documentDetail
+    >[0],
+  );
+}
+
+// Re-runs the rules on the stored document without changing any field. Locked, in-flight and sent documents are refused.
+export async function revalidateDocument(actor: AuthUser, id: string, companyParam?: string) {
+  const doc = await loadScoped(actor, id, companyParam);
+  assertEditable(doc);
+  const merged = docToInput(doc.toObject() as unknown as Parameters<typeof docToInput>[0]);
+  const saved = await applyInput(actor, doc, merged, 'document.revalidate', {});
   return documentDetail(
     (await Document.findById(saved._id).select('-payloadXml').lean()) as unknown as Parameters<
       typeof documentDetail

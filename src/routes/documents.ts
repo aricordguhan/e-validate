@@ -109,6 +109,19 @@ export function createDocumentsRouter(settings: AuthSettings): Router {
   );
 
   router.post(
+    '/:id/revalidate',
+    asyncRoute(async (req, res) => {
+      res.json(
+        await documents.revalidateDocument(
+          req.user!,
+          String(req.params.id),
+          companyParam(req.user!, req.query as Record<string, unknown>),
+        ),
+      );
+    }),
+  );
+
+  router.post(
     '/:id/discard',
     validateBody(DiscardSchema),
     asyncRoute(async (req, res) => {
