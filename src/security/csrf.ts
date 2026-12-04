@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { constantTimeEqual } from './hashing.js';
+import type { CookieSettings } from './cookies.js';
 import { HttpError } from '../utils/errors.js';
 
 export const CSRF_COOKIE = 'csrf';
@@ -12,12 +13,14 @@ export const CSRF_HEADER = 'x-csrf-token';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const EXEMPT_PATH_PREFIXES = ['/api/v1/drc/push/', '/api/v1/drc/push'];
 
-export function issueCsrfToken(res: Response, cookieSecure: boolean): string {
+// The token is also returned in the response body. A page on another origin cannot read this cookie,
+// so it sends the token from the body in X-CSRF-Token instead. Either way the header must equal the cookie.
+export function issueCsrfToken(res: Response, cookies: CookieSettings): string {
   const token = randomBytes(32).toString('base64url');
   res.cookie(CSRF_COOKIE, token, {
     httpOnly: false, // the page must read it to send the header
-    sameSite: 'strict',
-    secure: cookieSecure,
+    sameSite: cookies.sameSite,
+    secure: cookies.secure,
     path: '/',
   });
   return token;

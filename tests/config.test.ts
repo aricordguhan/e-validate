@@ -53,3 +53,41 @@ describe('parseConfig', () => {
     expect(() => parseConfig({ ...validEnv, PORT: '70000' })).toThrow(/PORT/);
   });
 });
+
+describe('parseConfig CORS_ORIGIN', () => {
+  it('is off by default, with ordinary SameSite=Strict cookies', () => {
+    const config = parseConfig(validEnv);
+    expect(config.corsOrigins).toEqual([]);
+    expect(config.cookieSameSite).toBe('strict');
+  });
+
+  it('reads a comma-separated list and normalizes each origin', () => {
+    const config = parseConfig({
+      ...validEnv,
+      CORS_ORIGIN: ' https://App.example.com/ , http://localhost:5173 ',
+    });
+    expect(config.corsOrigins).toEqual(['https://app.example.com', 'http://localhost:5173']);
+  });
+
+  it('uses SameSite=None only when cookies are Secure', () => {
+    const secure = parseConfig({
+      ...validEnv,
+      CORS_ORIGIN: 'https://app.example.com',
+      COOKIE_SECURE: 'true',
+    });
+    const notSecure = parseConfig({ ...validEnv, CORS_ORIGIN: 'https://app.example.com' });
+    expect(secure.cookieSameSite).toBe('none');
+    expect(notSecure.cookieSameSite).toBe('strict');
+  });
+
+  it('refuses an entry that is not a bare origin, without printing it', () => {
+    let message = '';
+    try {
+      parseConfig({ ...validEnv, CORS_ORIGIN: 'https://app.example.com/dashboard' });
+    } catch (err) {
+      message = err instanceof Error ? err.message : '';
+    }
+    expect(message).toMatch(/CORS_ORIGIN/);
+    expect(message).not.toContain('/dashboard');
+  });
+});

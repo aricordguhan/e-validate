@@ -13,6 +13,7 @@ const settings: AuthSettings = {
   jwtIssuer: config.JWT_ISSUER,
   jwtAudience: config.JWT_AUDIENCE,
   cookieSecure: config.COOKIE_SECURE,
+  cookieSameSite: config.cookieSameSite,
   emailHashPepper: config.EMAIL_HASH_PEPPER,
   apiKeyPepper: config.API_KEY_PEPPER,
   userDataKeys: config.userDataKeys,
@@ -31,16 +32,18 @@ const drc: DrcRuntime = {
     clientSecret: config.DRC_CLIENT_SECRET || undefined,
   },
 };
-const app = createApp({ logger, settings, drc });
+const app = createApp({ logger, settings, drc, corsOrigins: config.corsOrigins });
 
 await connectDb(config.MONGODB_URI);
 logger.info('database connected');
 
 const stopWorker = startSubmitWorker({ runtime: drc, keys: config.userDataKeys, logger }, 3000);
 
-// Listens on this PC only. A reverse proxy in front of it is the only way to reach it from outside.
-const server = app.listen(config.PORT, '127.0.0.1', () => {
-  logger.info({ port: config.PORT, env: config.NODE_ENV }, 'API listening on 127.0.0.1');
+// Production (for example Render) listens on all interfaces, because the platform's router must reach it.
+// Otherwise it listens on this PC only, and a reverse proxy in front of it is the only way in from outside.
+const host = config.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1';
+const server = app.listen(config.PORT, host, () => {
+  logger.info({ port: config.PORT, host, env: config.NODE_ENV }, `API listening on ${host}`);
 });
 
 async function shutdown(signal: NodeJS.Signals): Promise<void> {

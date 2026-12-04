@@ -7,6 +7,7 @@ import { HttpError } from '../utils/errors.js';
 import { validateBody } from '../middleware/validate.js';
 import { verifyJwt, readAccessToken } from '../middleware/verifyJwt.js';
 import { requireCsrf, issueCsrfToken } from '../security/csrf.js';
+import { cookieSettings, type CookieSettings } from '../security/cookies.js';
 import * as auth from '../services/authService.js';
 import type { AuthSettings, SessionTokens } from '../services/authService.js';
 import { ACCESS_TOKEN_TTL_SECONDS, REFRESH_TOKEN_TTL_MS } from '../security/tokens.js';
@@ -18,29 +19,34 @@ export const REFRESH_COOKIE_PATH = '/api/auth/refresh';
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 5;
 
-function setSessionCookies(res: Response, tokens: SessionTokens, cookieSecure: boolean): void {
+function setSessionCookies(res: Response, tokens: SessionTokens, cookies: CookieSettings): void {
   res.cookie(ACCESS_COOKIE, tokens.accessToken, {
     httpOnly: true,
-    secure: cookieSecure,
-    sameSite: 'strict',
+    secure: cookies.secure,
+    sameSite: cookies.sameSite,
     path: '/',
     maxAge: ACCESS_TOKEN_TTL_SECONDS * 1000,
   });
   res.cookie(REFRESH_COOKIE, tokens.refreshToken, {
     httpOnly: true,
-    secure: cookieSecure,
-    sameSite: 'strict',
+    secure: cookies.secure,
+    sameSite: cookies.sameSite,
     path: REFRESH_COOKIE_PATH,
     maxAge: REFRESH_TOKEN_TTL_MS,
   });
 }
 
-function clearSessionCookies(res: Response, cookieSecure: boolean): void {
-  res.clearCookie(ACCESS_COOKIE, { httpOnly: true, secure: cookieSecure, sameSite: 'strict', path: '/' });
+function clearSessionCookies(res: Response, cookies: CookieSettings): void {
+  res.clearCookie(ACCESS_COOKIE, {
+    httpOnly: true,
+    secure: cookies.secure,
+    sameSite: cookies.sameSite,
+    path: '/',
+  });
   res.clearCookie(REFRESH_COOKIE, {
     httpOnly: true,
-    secure: cookieSecure,
-    sameSite: 'strict',
+    secure: cookies.secure,
+    sameSite: cookies.sameSite,
     path: REFRESH_COOKIE_PATH,
   });
 }
@@ -55,7 +61,7 @@ function requestContext(req: { ip?: string; headers: Record<string, unknown> }) 
 
 export function createAuthRouter(settings: AuthSettings, _logger: AppLogger): Router {
   const router = Router();
-  const cookieSecure = settings.cookieSecure;
+  const cookies = cookieSettings(settings);
 
   // 5 attempts per 15 minutes per client address and e-mail. Counted before the password check.
   const loginLimiter = rateLimit({
@@ -75,7 +81,7 @@ export function createAuthRouter(settings: AuthSettings, _logger: AppLogger): Ro
   router.get(
     '/csrf',
     asyncRoute(async (_req, res) => {
-      res.json({ csrfToken: issueCsrfToken(res, cookieSecure) });
+      res.json({ csrfToken: issueCsrfToken(res, cookies) });
     }),
   );
 
@@ -86,7 +92,7 @@ export function createAuthRouter(settings: AuthSettings, _logger: AppLogger): Ro
     validateBody(LoginSchema),
     asyncRoute(async (req, res) => {
       const { user, tokens } = await auth.login(settings, req.body, requestContext(req));
-      setSessionCookies(res, tokens, cookieSecure);
+      setSessionCookies(res, tokens, cookies);
       res.json({ user });
     }),
   );
@@ -100,7 +106,7 @@ export function createAuthRouter(settings: AuthSettings, _logger: AppLogger): Ro
         throw new HttpError(401, 'session_invalid', 'Your session has ended. Please sign in again.');
       }
       const tokens = await auth.refresh(settings, token, requestContext(req));
-      setSessionCookies(res, tokens, cookieSecure);
+      setSessionCookies(res, tokens, cookies);
       res.json({ ok: true });
     }),
   );
@@ -110,7 +116,7 @@ export function createAuthRouter(settings: AuthSettings, _logger: AppLogger): Ro
     requireCsrf,
     asyncRoute(async (req, res) => {
       await auth.logout(settings, readAccessToken(req), requestContext(req));
-      clearSessionCookies(res, cookieSecure);
+      clearSessionCookies(res, cookies);
       res.status(204).end();
     }),
   );
@@ -121,7 +127,7 @@ export function createAuthRouter(settings: AuthSettings, _logger: AppLogger): Ro
     verifyJwt(settings),
     asyncRoute(async (req, res) => {
       await auth.logoutAll(settings, req.user!.id, requestContext(req));
-      clearSessionCookies(res, cookieSecure);
+      clearSessionCookies(res, cookies);
       res.status(204).end();
     }),
   );
@@ -141,7 +147,7 @@ export function createAuthRouter(settings: AuthSettings, _logger: AppLogger): Ro
     validateBody(ChangePasswordSchema),
     asyncRoute(async (req, res) => {
       const tokens = await auth.changePassword(settings, req.user!.id, req.body, requestContext(req));
-      setSessionCookies(res, tokens, cookieSecure);
+      setSessionCookies(res, tokens, cookies);
       res.json({ ok: true });
     }),
   );

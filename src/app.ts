@@ -35,14 +35,24 @@ export interface AppDeps {
   logger: AppLogger;
   settings: AuthSettings;
   drc?: DrcRuntime;
+  // Origins allowed to call the API with cookies (CORS_ORIGIN). Empty: no cross-origin access at all.
+  corsOrigins?: string[];
 }
 
-export function createApp({ logger, settings, drc = defaultDrcRuntime }: AppDeps): express.Express {
+export function createApp({
+  logger,
+  settings,
+  drc = defaultDrcRuntime,
+  corsOrigins = [],
+}: AppDeps): express.Express {
   const app = express();
 
   app.use(helmet());
-  // Strict CORS: no cross-origin access at all. The browser app is served from the same origin (or the Vite proxy).
-  app.use(cors({ origin: false }));
+  // CORS is off unless CORS_ORIGIN lists the browser app's origin(s). Listed origins only, with credentials.
+  // The browser then sends the CSRF token in X-CSRF-Token (allowed by default), which requireCsrf still checks.
+  app.use(
+    corsOrigins.length > 0 ? cors({ origin: corsOrigins, credentials: true }) : cors({ origin: false }),
+  );
   // Strips keys beginning with "$" or containing "." from request data (NoSQL injection).
   app.use(mongoSanitize());
   // Body size limit. Uploads (CSV, XML, Excel) get their own limits in the ingest phase.

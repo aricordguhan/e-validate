@@ -24,6 +24,8 @@ import { toPublicUser, type PublicUser, type UserRecord } from './userService.js
 
 export interface AuthSettings extends JwtSettings {
   cookieSecure: boolean;
+  // 'none' only with CORS_ORIGIN set and cookieSecure true (see security/cookies.ts). Default 'strict'.
+  cookieSameSite?: 'strict' | 'none';
   emailHashPepper: string;
   apiKeyPepper: string;
   userDataKeys: KeyRing;

@@ -21,6 +21,9 @@ const ConfigSchema = z.object({
   JWT_ISSUER: z.string().min(1),
   JWT_AUDIENCE: z.string().min(1),
   COOKIE_SECURE: BooleanFlag,
+  // Browser origins allowed to call this API with cookies, comma-separated (e.g. https://app.example.com).
+  // Empty (default): CORS is off and the app must be served from the same origin.
+  CORS_ORIGIN: z.string().optional().default(''),
   USER_DATA_KEY: Base64Key32,
   USER_DATA_KEY_VERSION: z.coerce.number().int().min(1).default(1),
   USER_DATA_KEYS_OLD: z.string().optional().default(''),
@@ -46,6 +49,10 @@ const ConfigSchema = z.object({
 
 export interface Config extends Omit<z.infer<typeof ConfigSchema>, 'USER_DATA_KEYS_OLD'> {
   userDataKeys: KeyRing;
+  // CORS_ORIGIN parsed into normalized origins ([] when CORS is off).
+  corsOrigins: string[];
+  // 'none' only when CORS_ORIGIN is set and COOKIE_SECURE=true (cross-site cookies must be Secure).
+  cookieSameSite: 'strict' | 'none';
 }
 
 export class ConfigError extends Error {
@@ -53,6 +60,39 @@ export class ConfigError extends Error {
     super(message);
     this.name = 'ConfigError';
   }
+}
+
+function parseUrl(entry: string): URL | null {
+  try {
+    return new URL(entry);
+  } catch {
+    return null;
+  }
+}
+
+// Each entry must be a plain origin: scheme, host and optional port, no path, query, or credentials.
+function parseCorsOrigins(raw: string): string[] {
+  const entries = raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return entries.map((entry) => {
+    const url = parseUrl(entry);
+    const plain =
+      url !== null &&
+      (url.protocol === 'https:' || url.protocol === 'http:') &&
+      url.pathname === '/' &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password;
+    if (!url || !plain) {
+      throw new ConfigError(
+        'Missing or invalid settings (values are not shown):\n  - CORS_ORIGIN: each entry must be an origin such as https://app.example.com',
+      );
+    }
+    return url.origin;
+  });
 }
 
 export function parseConfig(source: Record<string, string | undefined>): Config {
@@ -76,7 +116,9 @@ export function parseConfig(source: Record<string, string | undefined>): Config 
       `Missing or invalid settings (values are not shown):\n  - USER_DATA_KEYS_OLD: ${reason}`,
     );
   }
-  return { ...rest, userDataKeys };
+  const corsOrigins = parseCorsOrigins(rest.CORS_ORIGIN);
+  const cookieSameSite = corsOrigins.length > 0 && rest.COOKIE_SECURE ? 'none' : 'strict';
+  return { ...rest, userDataKeys, corsOrigins, cookieSameSite };
 }
 
 export function loadConfig(): Config {
