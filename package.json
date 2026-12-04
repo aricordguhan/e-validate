@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "seed": "tsx --env-file=.env src/scripts/seed.ts",
+    "reset:superadmin": "tsx --env-file-if-exists=.env src/scripts/resetSuperadminPassword.ts",
     "db:migrate": "tsx --env-file=.env src/scripts/migrate.ts",
     "drc:mock": "tsx src/scripts/drcMock.ts",
     "drc:replay": "tsx src/scripts/drcReplay.ts",

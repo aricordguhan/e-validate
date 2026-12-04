@@ -32,6 +32,8 @@ const ConfigSchema = z.object({
   // Only needed when the database has no users yet (seed and first start).
   SUPERADMIN_INITIAL_EMAIL: z.string().optional().default(''),
   SUPERADMIN_INITIAL_PASSWORD: z.string().optional().default(''),
+  // Only read by `npm run reset:superadmin`. Set it in the shell for that one run; do not keep it in .env.
+  NEW_PASSWORD: z.string().optional().default(''),
   // SAP DRC fallback values, used when a company has no settings of its own (local and demo use).
   DRC_BASE_URL: z.string().optional().default(''),
   DRC_TOKEN_URL: z.string().optional().default(''),
