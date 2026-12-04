@@ -31,7 +31,7 @@ export function createErrorHandler(logger: AppLogger): ErrorRequestHandler {
       return;
     }
 
-    logger.error({ path: req.path, err: { name: errorName(err) } }, 'unhandled error');
+    logger.error({ path: safePath(req.path), err: { name: errorName(err) } }, 'unhandled error');
     res
       .status(500)
       .json({ error: { code: 'internal_error', message: 'Something went wrong. Please try again.' } });
@@ -64,4 +64,9 @@ function clientMessage(status: number): string {
   if (status === 413) return 'The request is too large.';
   if (status === 400) return 'The request could not be read.';
   return 'The request was not accepted.';
+}
+
+// The push endpoint carries its token in the path. That segment is never written to the log.
+export function safePath(path: string): string {
+  return path.replace(/^(\/api\/v1\/drc\/push\/)[^/]+/, '$1[REDACTED]');
 }

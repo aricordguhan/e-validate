@@ -91,3 +91,39 @@ describe('parseConfig CORS_ORIGIN', () => {
     expect(message).not.toContain('/dashboard');
   });
 });
+
+describe('parseConfig DRC_PUSH_USER and DRC_PUSH_PASSWORD', () => {
+  const pushToken = 'p'.repeat(40);
+  it('is off when neither is set, and on when both are set', () => {
+    expect(parseConfig({ ...validEnv, DRC_PUSH_TOKEN: pushToken }).DRC_PUSH_USER).toBe('');
+    const both = parseConfig({
+      ...validEnv,
+      DRC_PUSH_TOKEN: pushToken,
+      DRC_PUSH_USER: 'sap-push',
+      DRC_PUSH_PASSWORD: 'a-long-push-password-1',
+    });
+    expect(both.DRC_PUSH_USER).toBe('sap-push');
+  });
+
+  it('refuses one of the two without the other, naming both and not the values', () => {
+    let message = '';
+    try {
+      parseConfig({ ...validEnv, DRC_PUSH_USER: 'sap-push-secret-user' });
+    } catch (err) {
+      message = err instanceof Error ? err.message : '';
+    }
+    expect(message).toMatch(/DRC_PUSH_USER and DRC_PUSH_PASSWORD/);
+    expect(message).not.toContain('sap-push-secret-user');
+  });
+
+  it('refuses a password shorter than 16 characters, without printing it', () => {
+    let message = '';
+    try {
+      parseConfig({ ...validEnv, DRC_PUSH_USER: 'u', DRC_PUSH_PASSWORD: 'short-pw-123' });
+    } catch (err) {
+      message = err instanceof Error ? err.message : '';
+    }
+    expect(message).toMatch(/DRC_PUSH_PASSWORD/);
+    expect(message).not.toContain('short-pw-123');
+  });
+});

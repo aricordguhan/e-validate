@@ -105,6 +105,8 @@ export function testDrcRuntime(overrides: Partial<DrcRuntime> = {}): DrcRuntime 
   return {
     pushToken: PUSH_TOKEN,
     pushSystemIds: [SEND_SYSTEM],
+    pushUser: '',
+    pushPassword: '',
     uuidMode: 'hash',
     submitPath: '/cxf/PeppolSendDocumentTest',
     fallback: {},

@@ -29,11 +29,16 @@ const keys = parseKeyRing({
   currentKeyBase64: Buffer.alloc(32, 7).toString('base64'),
   oldKeys: '',
 });
+// --cross-site: the browser app runs on another site (localhost:5173 against 127.0.0.1:4010), as in production.
+// Cookies are then Secure and SameSite=None, and only the app's origin may call the API.
+const CROSS_SITE = process.argv.includes('--cross-site');
+const APP_ORIGIN = 'http://localhost:5173';
 const settings: AuthSettings = {
   jwtSecret: 'e2e-only-jwt-secret-that-is-long-enough-to-sign',
   jwtIssuer: 'ecm-api',
   jwtAudience: 'ecm-web',
-  cookieSecure: false,
+  cookieSecure: CROSS_SITE,
+  cookieSameSite: CROSS_SITE ? 'none' : 'strict',
   emailHashPepper: 'e2e-only-email-pepper-that-is-long-enough',
   apiKeyPepper: 'e2e-only-api-key-pepper-that-is-long-enough',
   userDataKeys: keys,
@@ -102,11 +107,13 @@ async function main(): Promise<void> {
   const runtime: DrcRuntime = {
     pushToken: E2E_PUSH_TOKEN,
     pushSystemIds: [E2E_SYSTEM_ID],
+    pushUser: '',
+    pushPassword: '',
     uuidMode: 'hash',
     submitPath: '/cxf/PeppolSendDocumentTest',
     fallback: {},
   };
-  const app = createApp({ logger, settings, drc: runtime });
+  const app = createApp({ logger, settings, drc: runtime, corsOrigins: CROSS_SITE ? [APP_ORIGIN] : [] });
   const stopWorker = startSubmitWorker({ runtime, keys, logger }, 500);
   const server = app.listen(API_PORT, '127.0.0.1', () => {
     process.stdout.write(`e2e API ready on http://127.0.0.1:${API_PORT} (DRC mock on ${DRC_PORT})\n`);

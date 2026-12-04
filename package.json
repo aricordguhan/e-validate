@@ -20,6 +20,7 @@
     "drc:mock": "tsx src/scripts/drcMock.ts",
     "drc:replay": "tsx src/scripts/drcReplay.ts",
     "e2e:server": "tsx src/scripts/e2eServer.ts",
+    "e2e:server:cross-site": "tsx src/scripts/e2eServer.ts --cross-site",
     "db:start": "\"C:\\Program Files\\MongoDB\\Server\\9.0\\bin\\mongod.exe\" --replSet rs0 --port 27018 --dbpath D:\\mongo-data\\rs0 --bind_ip 127.0.0.1",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

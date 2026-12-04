@@ -20,6 +20,8 @@ const settings: AuthSettings = {
 };
 const drc: DrcRuntime = {
   pushToken: config.DRC_PUSH_TOKEN,
+  pushUser: config.DRC_PUSH_USER,
+  pushPassword: config.DRC_PUSH_PASSWORD,
   pushSystemIds: config.DRC_PUSH_SYSTEM_ID.split(',')
     .map((item) => item.trim())
     .filter(Boolean),

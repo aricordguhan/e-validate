@@ -46,6 +46,9 @@ const ConfigSchema = z.object({
     .default('')
     .refine((value) => value === '' || value.length >= 32, 'must be at least 32 characters when set'),
   DRC_PUSH_SYSTEM_ID: z.string().optional().default(''),
+  // Optional HTTP Basic auth on the push endpoint, in addition to the URL token and systemid. Both or neither.
+  DRC_PUSH_USER: z.string().optional().default(''),
+  DRC_PUSH_PASSWORD: z.string().optional().default(''),
   DRC_UUID_MODE: z.enum(['hash', 'instance']).default('hash'),
 });
 
@@ -105,6 +108,18 @@ export function parseConfig(source: Record<string, string | undefined>): Config 
   }
 
   const { USER_DATA_KEYS_OLD, ...rest } = result.data;
+  const basicUser = rest.DRC_PUSH_USER !== '';
+  const basicPassword = rest.DRC_PUSH_PASSWORD !== '';
+  if (basicUser !== basicPassword) {
+    throw new ConfigError(
+      'Missing or invalid settings (values are not shown):\n  - DRC_PUSH_USER and DRC_PUSH_PASSWORD: set both or neither',
+    );
+  }
+  if (basicPassword && rest.DRC_PUSH_PASSWORD.length < 16) {
+    throw new ConfigError(
+      'Missing or invalid settings (values are not shown):\n  - DRC_PUSH_PASSWORD: must be at least 16 characters when set',
+    );
+  }
   let userDataKeys: KeyRing;
   try {
     userDataKeys = parseKeyRing({
