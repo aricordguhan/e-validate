@@ -81,7 +81,13 @@ export async function sendOne(
       actor: { type: 'drc', id: 'sap-drc' },
       action: 'document.status_change',
       target: { type: 'document', id: String(id), label: doc.docNumber },
-      details: { status, attempt: String(attempts), reason: lastError.slice(0, 200) },
+      details: {
+        from: 'QUEUED',
+        to: status,
+        status,
+        attempt: String(attempts),
+        reason: lastError.slice(0, 200),
+      },
     });
   }
 
@@ -144,7 +150,13 @@ export async function sendOne(
       actor: { type: 'drc', id: 'sap-drc' },
       action: 'document.status_change',
       target: { type: 'document', id: String(id), label: doc.docNumber },
-      details: { status: 'SUBMITTED', attempt: String(attempts), ticket: instanceId },
+      details: {
+        from: 'QUEUED',
+        to: 'SUBMITTED',
+        status: 'SUBMITTED',
+        attempt: String(attempts),
+        ticket: instanceId,
+      },
     });
     return 'SUBMITTED';
   } catch (err) {

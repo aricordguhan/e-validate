@@ -305,6 +305,7 @@ async function applyInput(
   });
   // The UUID is fixed once a document exists: DRC and the ERP poll by it.
   const { uuid: _uuid, ...withoutUuid } = fields;
+  const fromStatus = doc.status;
   doc.set({
     ...withoutUuid,
     status: hasErrors(ruleIssues) ? 'VALIDATION_FAILED' : 'READY',
@@ -318,7 +319,7 @@ async function applyInput(
     actor: { type: 'user', id: actor.id, role: actor.role },
     action,
     target: { type: 'document', id: String(doc._id), label: doc.docNumber },
-    details: { ...details, status: doc.status },
+    details: { ...details, status: doc.status, from: fromStatus, to: doc.status },
   });
   return doc;
 }
@@ -417,7 +418,7 @@ export async function discardDocument(
     actor: { type: 'user', id: actor.id, role: actor.role },
     action: 'document.discard',
     target: { type: 'document', id: String(doc._id), label: doc.docNumber },
-    details: { from: doc.status, reason: (reason ?? '').slice(0, 200) },
+    details: { from: doc.status, to: 'DISCARDED', reason: (reason ?? '').slice(0, 200) },
   });
   return getDocument(actor, id, companyParam);
 }

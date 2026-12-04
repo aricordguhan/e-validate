@@ -153,7 +153,12 @@ async function applyToDocument(
         },
       },
     );
-    await audit(doc.companyId, doc, pushId, { ...base, result: 'rejected by SAP DRC' });
+    await audit(doc.companyId, doc, pushId, {
+      ...base,
+      from: doc.status,
+      to: 'REJECTED',
+      result: 'rejected by SAP DRC',
+    });
     return;
   }
   if (parsed.kind === 'mls') {
@@ -225,6 +230,8 @@ async function applyToDocument(
     );
     await audit(doc.companyId, doc, pushId, {
       ...details,
+      from: doc.status,
+      to: status,
       result: `FTA verdict ${mls.responseCode}; document locked`,
     });
   }

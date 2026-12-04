@@ -403,7 +403,7 @@ export async function storeCandidates(
         actor: { type: params.actor.type, id: params.actor.id, role: params.actor.role },
         action: 'document.ingest',
         target: { type: 'document', id: String(id), label: invoice.docNumber },
-        details: { outcome: candidate.outcome, status, source: params.sourceSystem },
+        details: { outcome: candidate.outcome, status, to: status, source: params.sourceSystem },
       },
       params.session,
     );

@@ -66,7 +66,7 @@ async function queue(
     actor: { type: 'user', id: actor.id, role: actor.role },
     action: 'document.submit',
     target: { type: 'document', id: String(doc._id), label: doc.docNumber },
-    details: { from, resubmit: resubmit ? 'yes' : 'no' },
+    details: { from, to: 'QUEUED', resubmit: resubmit ? 'yes' : 'no' },
   });
   return { id: String(doc._id), status: 'QUEUED' as const };
 }
