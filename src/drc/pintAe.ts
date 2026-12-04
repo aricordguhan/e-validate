@@ -167,7 +167,7 @@ ${indent}</cac:${tag}>`;
 // Removes every element with no content, then each parent that is left empty (old app: never write an empty element).
 // Only leaf and wrapper elements are removed; the XML declaration and the root keep their place.
 export function stripEmptyElements(xml: string): string {
-  const EMPTY = /<([A-Za-z][\w.-]*(?::[A-Za-z][\w.-]*)?)(?:\s[^<>]*)?>\s*<\/\1>/g;
+  const EMPTY = /<([\w:.-]+)[^<>]*>\s*<\/\1>/g;
   let previous = '';
   let current = xml;
   while (current !== previous) {

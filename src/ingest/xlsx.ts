@@ -86,7 +86,7 @@ function cellFor(column: string | undefined, value: unknown): string {
       return timeFromFraction(msOfDay / 86400000);
     }
   }
-  if (column && NUMBER_COLUMNS.has(column) && typeof value === 'string' && /^-?d+,d+$/.test(value.trim())) {
+  if (column && NUMBER_COLUMNS.has(column) && typeof value === 'string' && /^-?\d+,\d+$/.test(value.trim())) {
     return value.trim().replace(',', '.');
   }
   return cellText(value);
