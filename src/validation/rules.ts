@@ -447,6 +447,50 @@ const pintIdentifiers: Rule = ({ invoice }) => {
 };
 
 // Order matters only for reading the list; every rule runs.
+// Pre-send checks for the UBL writer (pintAe.ts). Conditions and messages follow the old app's AE pack.
+// ibr-154: ProfileExecutionID is the transaction type, eight characters of 0 and 1 (default 00000000).
+const profileExecution: Rule = ({ invoice }) =>
+  !invoice.transactionType || /^[01]{8}$/.test(invoice.transactionType)
+    ? []
+    : [
+        {
+          ruleId: 'AE-IBR-154',
+          severity: 'error' as const,
+          path: 'transactionType',
+          message: `Transaction type (ProfileExecutionID): found "${invoice.transactionType}"; expected 8 characters, each 0 or 1.`,
+        },
+      ];
+
+// ibr-125: every line has an item name (written as cbc:Description and cbc:Name).
+const itemName: Rule = ({ invoice }) =>
+  invoice.lines.flatMap((line, index) =>
+    line.description.trim()
+      ? []
+      : [
+          {
+            ruleId: 'AE-IBR-125',
+            severity: 'error' as const,
+            path: `lines[${index}].description`,
+            message: `Line ${index + 1} item name (lines[${index}].description): found nothing; expected a description of the goods or service.`,
+          },
+        ],
+  );
+
+// ibr-126: every line has a unit price that is a number (written as the gross price, cbc:PriceAmount and cbc:BaseAmount).
+const grossPrice: Rule = ({ invoice }) =>
+  invoice.lines.flatMap((line, index) =>
+    Number.isFinite(Number(String(line.unitPrice)))
+      ? []
+      : [
+          {
+            ruleId: 'AE-IBR-126',
+            severity: 'error' as const,
+            path: `lines[${index}].unitPrice`,
+            message: `Line ${index + 1} unit price (lines[${index}].unitPrice): found "${String(line.unitPrice)}"; expected a number.`,
+          },
+        ],
+  );
+
 const RULES: Rule[] = [
   sellerTrn,
   buyerTrn,
@@ -468,6 +512,9 @@ const RULES: Rule[] = [
   declaredTotals,
   taxCurrency,
   pintIdentifiers,
+  profileExecution,
+  itemName,
+  grossPrice,
 ];
 
 export function validateInvoice(ctx: RuleContext): RuleIssue[] {
