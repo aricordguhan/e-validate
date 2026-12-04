@@ -39,6 +39,8 @@ const settings: AuthSettings = {
   jwtAudience: 'ecm-web',
   cookieSecure: CROSS_SITE,
   cookieSameSite: CROSS_SITE ? 'none' : 'strict',
+  // The browser suite signs in as the same few accounts many times in one run; this server is for tests only.
+  loginMaxAttempts: 1000,
   emailHashPepper: 'e2e-only-email-pepper-that-is-long-enough',
   apiKeyPepper: 'e2e-only-api-key-pepper-that-is-long-enough',
   userDataKeys: keys,

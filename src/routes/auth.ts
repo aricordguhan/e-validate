@@ -66,7 +66,7 @@ export function createAuthRouter(settings: AuthSettings, _logger: AppLogger): Ro
   // 5 attempts per 15 minutes per client address and e-mail. Counted before the password check.
   const loginLimiter = rateLimit({
     windowMs: LOGIN_WINDOW_MS,
-    limit: LOGIN_MAX_ATTEMPTS,
+    limit: settings.loginMaxAttempts ?? LOGIN_MAX_ATTEMPTS,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => {

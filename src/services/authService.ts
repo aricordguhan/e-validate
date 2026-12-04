@@ -26,6 +26,8 @@ export interface AuthSettings extends JwtSettings {
   cookieSecure: boolean;
   // 'none' only with CORS_ORIGIN set and cookieSecure true (see security/cookies.ts). Default 'strict'.
   cookieSameSite?: 'strict' | 'none';
+  // Failed-and-tried sign-ins allowed per 15 minutes and client. Default 5 (AGENTS.md). Only the e2e server raises it.
+  loginMaxAttempts?: number;
   emailHashPepper: string;
   apiKeyPepper: string;
   userDataKeys: KeyRing;
