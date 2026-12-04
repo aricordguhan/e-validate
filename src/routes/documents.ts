@@ -13,6 +13,7 @@ import { documentXml } from '../services/documentXmlService.js';
 import { listDocuments } from '../services/documentListService.js';
 import { documentHistory } from '../services/documentHistoryService.js';
 import { documentPushContent, listDocumentPushes } from '../services/documentPushService.js';
+import { printableInvoice } from '../services/printableInvoice.js';
 import { companyParam } from '../services/permissions.js';
 
 const DiscardSchema = z.strictObject({ reason: z.string().trim().max(200).optional() });
@@ -191,6 +192,24 @@ export function createDocumentsRouter(settings: AuthSettings): Router {
       if (req.query.download === '1')
         res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
       res.send(content);
+    }),
+  );
+
+  // The printable invoice: one HTML page built on the server (every value escaped, no script). ?download=1 saves it.
+  router.get(
+    '/:id/printable',
+    asyncRoute(async (req, res) => {
+      const { html, fileName } = await printableInvoice(
+        req.user!,
+        String(req.params.id),
+        companyParam(req.user!, req.query as Record<string, unknown>),
+      );
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
+      res.setHeader('Cache-Control', 'no-store');
+      if (req.query.download === '1')
+        res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.send(html);
     }),
   );
 
