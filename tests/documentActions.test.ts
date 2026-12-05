@@ -132,18 +132,31 @@ describe('bulk actions', () => {
     const { actor } = await setup('bulk5@a.example');
     const doc = await uploadOne(actor, invoice('B-5'));
     const res = await as(app, actor).post('/api/v1/documents/bulk', { action: 'cancel', ids: [doc.id] });
-    expect(res.body.results[0]).toMatchObject({ ok: false, code: 'not_supported' });
+    expect(res.body.results[0]).toMatchObject({ ok: false, code: 'cancel_not_allowed' });
     expect((await Document.findById(doc.id).lean())?.status).toBe('READY');
   });
 });
 
 describe('check status and cancel', () => {
-  it('check status says what this app knows, without calling SAP DRC', async () => {
+  it('check status is refused unless the document is SUBMITTED (old app message)', async () => {
     const { actor } = await setup('stat1@a.example');
     const doc = await uploadOne(actor, invoice('S-1'));
     const res = await as(app, actor).post(`/api/v1/documents/${doc.id}/check-status`);
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toBe('Cannot refresh a document in status READY');
+  });
+
+  it('check status of a SUBMITTED document writes STATUS_CHECKED, without calling SAP DRC', async () => {
+    const { actor } = await setup('stat3@a.example');
+    const doc = await uploadOne(actor, invoice('S-3'));
+    await Document.updateOne({ _id: new Types.ObjectId(doc.id) }, { $set: { status: 'SUBMITTED' } });
+    const res = await as(app, actor).post(`/api/v1/documents/${doc.id}/check-status`);
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ status: 'READY', ftaVerdict: null, note: 'Not sent yet.' });
+    expect(res.body).toMatchObject({ status: 'SUBMITTED', ftaVerdict: null });
+    expect(res.body.note).toContain('does not poll');
+    const { AuditLog } = await import('../src/models/index.js');
+    const entry = await AuditLog.findOne({ 'target.id': doc.id, action: 'document.status_checked' }).lean();
+    expect(entry).toBeTruthy();
   });
 
   it('check status for another company is 404', async () => {
@@ -157,13 +170,13 @@ describe('check status and cancel', () => {
     expect(res.status).toBe(404);
   });
 
-  it('cancel answers 422 not_supported with the credit-note message; another company gets 404', async () => {
+  it('cancel answers 409 with the old credit-note message; another company gets 404', async () => {
     const { actor } = await setup('cancel1@a.example');
     const doc = await uploadOne(actor, invoice('C-1'));
     const res = await as(app, actor).post(`/api/v1/documents/${doc.id}/cancel`);
-    expect(res.status).toBe(422);
-    expect(res.body.error.code).toBe('not_supported');
-    expect(res.body.error.message).toContain('credit note');
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('cancel_not_allowed');
+    expect(res.body.error.message).toContain('issue a credit note instead');
     const other = await makeCompany();
     await makeUser(settings, { role: 'admin', companyId: other._id, email: 'cancel1@b.example' });
     expect(

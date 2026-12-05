@@ -2,14 +2,22 @@
 // Each document goes through the same service as the single-document action, so every rule and every scope check
 // applies to each one. A document the actor may not see gives a per-document 404, not a failed batch.
 import { HttpError } from '../utils/errors.js';
-import { discardDocument, getDocument, revalidateDocument } from './documentService.js';
+import { Document } from '../models/index.js';
+import { scopeFilter } from '../security/scope.js';
+import { writeAudit } from './auditService.js';
+import { notFound, parseObjectId } from './permissions.js';
+import { discardDocument, revalidateDocument } from './documentService.js';
 import { submitDocument } from './submitService.js';
 import type { AuthUser } from '../security/scope.js';
 
 export const BULK_LIMIT = 100;
 
-// Old app (authority/drc.js): SAP DRC does not cancel an invoice. The correction is a credit note.
-export const CANCEL_MESSAGE = 'Cancel in SAP DRC directly; UAE corrections are made with a credit note.';
+// Old app (service.js cancel, countries/AE.js cancelWindowHours: 0): the UAE does not allow cancellation.
+export const CANCEL_MESSAGE =
+  'United Arab Emirates (Peppol PINT AE (5-corner, via ASP)) does not allow cancellation; issue a credit note instead';
+// Old app (service.js refresh): written when a status check finds no result yet, because SAP DRC is not polled.
+export const STATUS_CHECKED_NOTE =
+  'Waiting for the result that SAP DRC pushes back (this connector does not poll)';
 
 export type BulkAction = 'submit' | 'revalidate' | 'discard' | 'cancel';
 
@@ -21,7 +29,7 @@ export interface BulkResult {
 }
 
 export function cancelNotSupported(): HttpError {
-  return new HttpError(422, 'not_supported', CANCEL_MESSAGE);
+  return new HttpError(409, 'cancel_not_allowed', CANCEL_MESSAGE);
 }
 
 export async function bulkDocuments(
@@ -47,19 +55,35 @@ export async function bulkDocuments(
   return { results };
 }
 
-// The status of a document as this app knows it. SAP DRC is not polled: the result arrives as a push.
+// Check status (old app service.js refresh): only a SUBMITTED document, otherwise 409 with the old message.
+// SAP DRC is not polled (SOAP mode: the result arrives by push), so the check writes a STATUS_CHECKED audit entry.
 export async function checkStatus(actor: AuthUser, id: string, companyParam?: string) {
-  const doc = await getDocument(actor, id, companyParam);
-  let note: string;
-  if (doc.ftaVerdict) note = 'The tax authority has given its verdict. The document is final.';
-  else if (doc.status === 'SUBMITTED' || doc.status === 'QUEUED')
-    note = 'Sent to SAP DRC. The result arrives by a push; the status is not polled.';
-  else note = 'Not sent yet.';
-  return { id: doc.id, status: doc.status, ftaVerdict: doc.ftaVerdict, note };
+  const doc = await Document.findOne({ _id: parseObjectId(id), ...scopeFilter(actor, companyParam) })
+    .select('companyId ownerId docNumber status ftaVerdict')
+    .lean();
+  if (!doc) throw notFound();
+  if (doc.status !== 'SUBMITTED') {
+    throw new HttpError(409, 'not_submitted', `Cannot refresh a document in status ${doc.status}`);
+  }
+  await writeAudit({
+    companyId: String(doc.companyId),
+    ownerId: String(doc.ownerId),
+    actor: { type: 'user', id: actor.id, role: actor.role },
+    action: 'document.status_checked',
+    target: { type: 'document', id: String(doc._id), label: doc.docNumber },
+    details: { from: doc.status, to: doc.status, note: STATUS_CHECKED_NOTE },
+  });
+  return {
+    id: String(doc._id),
+    status: doc.status,
+    ftaVerdict: doc.ftaVerdict ?? null,
+    note: STATUS_CHECKED_NOTE,
+  };
 }
 
 // Cancel: the document is checked for scope first (404 when it is not visible), then refused as the old app does.
 export async function cancelDocument(actor: AuthUser, id: string, companyParam?: string): Promise<never> {
-  await getDocument(actor, id, companyParam);
+  const found = await Document.exists({ _id: parseObjectId(id), ...scopeFilter(actor, companyParam) });
+  if (!found) throw notFound();
   throw cancelNotSupported();
 }
