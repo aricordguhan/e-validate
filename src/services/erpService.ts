@@ -13,6 +13,7 @@ export function erpDto(system: {
   name: string;
   keyPrefix: string;
   status: string;
+  autoSubmit?: boolean | null;
   lastUsedAt?: Date | null;
   createdAt?: Date;
 }) {
@@ -21,6 +22,7 @@ export function erpDto(system: {
     name: system.name,
     keyPrefix: system.keyPrefix,
     status: system.status,
+    autoSubmit: system.autoSubmit === true,
     lastUsedAt: system.lastUsedAt ? system.lastUsedAt.toISOString() : null,
     createdAt: system.createdAt ? system.createdAt.toISOString() : null,
   };
@@ -77,6 +79,21 @@ export async function renameErpSystem(actor: AuthUser, id: string, name: string,
     actor: { type: 'user', id: actor.id, role: actor.role },
     action: 'erp.update',
     target: { type: 'erp', id: String(system._id), label: name },
+  });
+  return erpDto(system);
+}
+
+// Auto-submit per ERP system: valid documents it sends are queued for SAP DRC on intake.
+export async function setErpAutoSubmit(actor: AuthUser, id: string, autoSubmit: boolean, companyId?: string) {
+  const system = await findErp(actor, id, companyId);
+  system.autoSubmit = autoSubmit;
+  await system.save();
+  await writeAudit({
+    companyId: String(system.companyId),
+    actor: { type: 'user', id: actor.id, role: actor.role },
+    action: 'erp.update',
+    target: { type: 'erp', id: String(system._id), label: system.name },
+    details: { autoSubmit: autoSubmit ? 'on' : 'off' },
   });
   return erpDto(system);
 }

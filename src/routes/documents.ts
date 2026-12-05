@@ -25,7 +25,7 @@ import { companyParam } from '../services/permissions.js';
 
 const DiscardSchema = z.strictObject({ reason: z.string().trim().max(200).optional() });
 const BulkSchema = z.strictObject({
-  action: z.enum(['submit', 'revalidate', 'discard', 'cancel']),
+  action: z.enum(['submit', 'revalidate', 'discard', 'cancel', 'fixes']),
   ids: z
     .array(z.string().regex(/^[a-f0-9]{24}$/i))
     .min(1)

@@ -50,7 +50,7 @@ export async function listDocuments(
   const [rows, total] = await Promise.all([
     Document.find(filter)
       .select(
-        'docNumber docType status issueDate currency seller.name buyer.name totals.payable ownerType sourceSystem createdAt ftaVerdict validation',
+        'docNumber docType status country issueDate currency seller.name buyer.name buyer.trn totals.taxExclusive totals.vatTotal totals.payable ownerType sourceSystem createdAt updatedAt ftaVerdict validation submission.drcMessageId',
       )
       .sort({ createdAt: -1 })
       .skip(page.skip)
@@ -68,6 +68,13 @@ export async function listDocuments(
       currency: doc.currency,
       sellerName: doc.seller?.name ?? null,
       buyerName: doc.buyer?.name ?? null,
+      buyerTrn: doc.buyer?.trn ?? null,
+      country: doc.country,
+      net: doc.totals?.taxExclusive ? String(doc.totals.taxExclusive) : null,
+      tax: doc.totals?.vatTotal ? String(doc.totals.vatTotal) : null,
+      // The reference SAP DRC gave when the document was sent (the old app's "Authority ref.").
+      authorityRef: doc.submission?.drcMessageId ?? null,
+      updatedAt: doc.updatedAt ? doc.updatedAt.toISOString() : null,
       payable: doc.totals?.payable ? String(doc.totals.payable) : null,
       ownerType: doc.ownerType,
       sourceSystem: doc.sourceSystem,

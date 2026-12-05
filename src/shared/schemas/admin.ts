@@ -67,6 +67,22 @@ export const ResetPasswordSchema = z.strictObject({
   tempPassword: TempPassword,
 });
 
+// PATCH /erp-systems/:id: a new name, the auto-submit switch, or both.
+export const ErpUpdateSchema = z
+  .strictObject({
+    name: z
+      .string()
+      .trim()
+      .min(2)
+      .max(80)
+      .regex(/^[A-Za-z0-9._-]+$/, 'use letters, digits, dot, dash or underscore')
+      .optional(),
+    autoSubmit: z.boolean().optional(),
+  })
+  .refine((value) => value.name !== undefined || value.autoSubmit !== undefined, {
+    message: 'nothing to change',
+  });
+
 export const ErpNameSchema = z.strictObject({
   name: z
     .string()

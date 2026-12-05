@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { ErpNameSchema } from '../shared/index.js';
+import { ErpNameSchema, ErpUpdateSchema } from '../shared/index.js';
 import { asyncRoute } from '../utils/asyncRoute.js';
 import { verifyJwt } from '../middleware/verifyJwt.js';
 import { requireRole } from '../middleware/requireRole.js';
@@ -32,12 +32,19 @@ export function createErpRouter(settings: AuthSettings): Router {
     }),
   );
 
+  // A new name, the auto-submit switch, or both.
   router.patch(
     '/:id',
-    validateBody(ErpNameSchema),
+    validateBody(ErpUpdateSchema),
     asyncRoute(async (req, res) => {
       const company = companyParam(req.user!, req.query as Record<string, unknown>);
-      res.json(await erp.renameErpSystem(req.user!, String(req.params.id), req.body.name, company));
+      const id = String(req.params.id);
+      const body = req.body as { name?: string; autoSubmit?: boolean };
+      let result =
+        body.name !== undefined ? await erp.renameErpSystem(req.user!, id, body.name, company) : null;
+      if (body.autoSubmit !== undefined)
+        result = await erp.setErpAutoSubmit(req.user!, id, body.autoSubmit, company);
+      res.json(result);
     }),
   );
 

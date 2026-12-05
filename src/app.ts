@@ -20,6 +20,7 @@ import { createDrcPushLogRouter, createDrcPushReceiver } from './routes/drcPush.
 import { createIncomingRouter } from './routes/incoming.js';
 import { createAuditRouter } from './routes/audit.js';
 import { createDashboardRouter } from './routes/dashboard.js';
+import { createCountriesRouter } from './routes/countries.js';
 import { defaultDrcRuntime, type DrcRuntime } from './drc/runtime.js';
 
 // Ingest reads its own raw body (files). The ERP intake POST /api/v1/documents reads its own raw body too (JSON or XML).
@@ -84,6 +85,7 @@ export function createApp({
   app.use('/api/v1/incoming', createIncomingRouter(settings));
   app.use('/api/v1/audit', createAuditRouter(settings));
   app.use('/api/v1/dashboard', createDashboardRouter(settings));
+  app.use('/api/v1/countries', createCountriesRouter(settings));
 
   app.use('/api', (_req, _res, next) => {
     next(new HttpError(404, 'not_found', 'No such API route.'));

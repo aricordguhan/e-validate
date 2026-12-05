@@ -429,10 +429,11 @@ const pintIdentifiers: Rule = ({ invoice }) => {
   const issues: RuleIssue[] = [];
   if (invoice.customizationId !== undefined && invoice.customizationId !== CUSTOMIZATION_ID) {
     issues.push({
+      // Old app AE_CUSTOMIZATION_ID_OTHER: a warning; the document's value is used as sent.
       ruleId: 'AE-CUSTOMIZATION',
-      severity: 'error',
+      severity: 'warning',
       path: 'customizationId',
-      message: `Customization ID must be ${CUSTOMIZATION_ID}.`,
+      message: `CustomizationID (customizationId): found "${invoice.customizationId}"; the configured PINT AE value is "${CUSTOMIZATION_ID}". The document's value is used as sent.`,
     });
   }
   if (invoice.profileId !== undefined && invoice.profileId !== PROFILE_ID) {

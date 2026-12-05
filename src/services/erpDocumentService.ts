@@ -2,7 +2,7 @@
 import { Types } from 'mongoose';
 import { MAX_ERP_INVOICES } from '../shared/index.js';
 import { withTransaction } from '../db.js';
-import { Document } from '../models/index.js';
+import { Document, ErpSystem } from '../models/index.js';
 import { parseJsonInvoices, type RawItem } from '../ingest/json.js';
 import { mapUbl } from '../ingest/ubl.js';
 import type { IngestIssue } from '../ingest/types.js';
@@ -39,6 +39,9 @@ export async function intake(actor: ErpActor, items: RawItem[]): Promise<{ resul
 
   const companyId = new Types.ObjectId(actor.companyId);
   const erpId = new Types.ObjectId(actor.id);
+  // Auto-submit (set per ERP system): documents that pass every rule are queued for SAP DRC at once.
+  const system = await ErpSystem.findById(erpId).select('autoSubmit').lean();
+  const submitValid = system?.autoSubmit === true;
   const candidates: Candidate[] = prepare(items, await participantOf(companyId));
   // ERP re-sends replace the document only if this same ERP system created it and it is not yet submitted.
   await classify(candidates, { companyId, actor: { role: 'erp', id: actor.id }, duplicates: 'replace' });
@@ -51,7 +54,7 @@ export async function intake(actor: ErpActor, items: RawItem[]): Promise<{ resul
       ownerType: 'erp',
       sourceSystem: `erp:${actor.name}`,
       batchId: null,
-      submitValid: false,
+      submitValid,
       session,
     }),
   );

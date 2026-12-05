@@ -265,9 +265,9 @@ describe('other collections', () => {
   it('DRC pushes are unique by sha256', async () => {
     const sha = 'c'.repeat(64);
     await DrcPush.create(loose({ sha256: sha, rawBodyEnc: encryptValue('<soap/>', testKeyRing()) }));
-    await expect(DrcPush.create(loose({ sha256: sha, rawBodyEnc: encryptValue('<soap/>', testKeyRing()) }))).rejects.toThrow(
-      /E11000|duplicate/i,
-    );
+    await expect(
+      DrcPush.create(loose({ sha256: sha, rawBodyEnc: encryptValue('<soap/>', testKeyRing()) })),
+    ).rejects.toThrow(/E11000|duplicate/i);
   });
 
   it('refresh tokens have a TTL index on expiresAt', async () => {

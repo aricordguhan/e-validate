@@ -6,7 +6,7 @@ import { Document } from '../models/index.js';
 import { scopeFilter } from '../security/scope.js';
 import { writeAudit } from './auditService.js';
 import { notFound, parseObjectId } from './permissions.js';
-import { discardDocument, revalidateDocument } from './documentService.js';
+import { applyDocumentFix, discardDocument, revalidateDocument } from './documentService.js';
 import { submitDocument } from './submitService.js';
 import type { AuthUser } from '../security/scope.js';
 
@@ -19,13 +19,35 @@ export const CANCEL_MESSAGE =
 export const STATUS_CHECKED_NOTE =
   'Waiting for the result that SAP DRC pushes back (this connector does not poll)';
 
-export type BulkAction = 'submit' | 'revalidate' | 'discard' | 'cancel';
+export type BulkAction = 'submit' | 'revalidate' | 'discard' | 'cancel' | 'fixes';
 
 export interface BulkResult {
   id: string;
   ok: boolean;
   code?: string;
   message?: string;
+}
+
+// Apply suggested fixes (old app bulk action): every fix the document's issues offer, one after the other, through
+// the single-fix service. A fix that no longer applies after an earlier one is skipped.
+async function applyAllFixes(actor: AuthUser, id: string, companyParam?: string): Promise<void> {
+  const doc = await Document.findOne({ _id: parseObjectId(id), ...scopeFilter(actor, companyParam) })
+    .select('validation')
+    .lean();
+  if (!doc) throw notFound();
+  const fixIds = [
+    ...new Set(
+      (doc.validation ?? []).map((issue) => issue.fix?.id).filter((fixId): fixId is string => Boolean(fixId)),
+    ),
+  ];
+  if (fixIds.length === 0) throw new HttpError(409, 'no_fixes', 'This document has no suggested fixes.');
+  for (const fixId of fixIds) {
+    try {
+      await applyDocumentFix(actor, id, fixId, companyParam);
+    } catch (err) {
+      if (!(err instanceof HttpError) || err.status !== 404) throw err;
+    }
+  }
 }
 
 export function cancelNotSupported(): HttpError {
@@ -45,6 +67,7 @@ export async function bulkDocuments(
       if (action === 'submit') await submitDocument(actor, id, companyParam);
       else if (action === 'revalidate') await revalidateDocument(actor, id, companyParam);
       else if (action === 'discard') await discardDocument(actor, id, reason, companyParam);
+      else if (action === 'fixes') await applyAllFixes(actor, id, companyParam);
       else throw cancelNotSupported();
       results.push({ id, ok: true });
     } catch (err) {

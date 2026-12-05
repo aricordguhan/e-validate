@@ -14,6 +14,8 @@ const erpSystemSchema = new Schema(
     keyHash: { type: String, required: true, match: [/^[a-f0-9]{64}$/, 'keyHash must be 64 hex characters'] },
     keyPrefix: { type: String, required: true, maxlength: 16 },
     status: { type: String, enum: ['active', 'revoked'], default: 'active' },
+    // Documents from this system that pass every rule are queued for SAP DRC at once (no Submit click).
+    autoSubmit: { type: Boolean, default: false },
     lastUsedAt: { type: Date },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     revokedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },

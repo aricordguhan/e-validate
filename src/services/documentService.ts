@@ -13,8 +13,9 @@ import { documentFields, participantOf } from './ingestService.js';
 import { notFound, parseObjectId } from './permissions.js';
 import { compareTotals } from './totalsComparison.js';
 
-// Statuses in which a person may still change a document. Submitted and later are final for editing.
-const EDITABLE = ['VALIDATION_FAILED', 'READY'] as const;
+// Statuses in which a person may still change a document. ERROR (the send failed) and REJECTED (by SAP DRC) can be
+// corrected and sent again; a document with an FTA verdict is locked first (assertEditable), whatever its status.
+const EDITABLE = ['VALIDATION_FAILED', 'READY', 'ERROR', 'REJECTED'] as const;
 
 function iso(date: Date | null | undefined): string | undefined {
   return date ? date.toISOString().slice(0, 10) : undefined;

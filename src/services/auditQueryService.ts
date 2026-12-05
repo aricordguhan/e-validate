@@ -1,10 +1,15 @@
 // The audit trail. Scope: super admin all (or the company picked), admin and controller their company,
 // user only entries about its own documents (ownerId = the user).
-import { AUDIT_ACTIONS } from '../shared/index.js';
+import { ACTOR_TYPES, AUDIT_ACTIONS } from '../shared/index.js';
 import { AuditLog } from '../models/index.js';
 import { scopeFilter, type AuthUser } from '../security/scope.js';
 import { parsePage } from '../utils/pagination.js';
 import { oneOf, optionalText } from '../utils/query.js';
+import { actorLabel } from './documentHistoryService.js';
+
+function statusText(value: unknown): string | null {
+  return typeof value === 'string' && value ? value.slice(0, 40) : null;
+}
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -21,6 +26,16 @@ export async function listAudit(
   if (action) filter.action = action;
   const targetId = optionalText(query.targetId, 60);
   if (targetId) filter['target.id'] = targetId;
+  // Document filter: the document ID, as the old app offered it.
+  const documentId = optionalText(query.documentId, 60);
+  if (documentId) {
+    filter['target.type'] = 'document';
+    filter['target.id'] = documentId;
+  }
+  const actorType = oneOf(query.actorType, ACTOR_TYPES);
+  if (actorType) filter['actor.type'] = actorType;
+  const actorId = optionalText(query.actorId, 60);
+  if (actorId) filter['actor.id'] = actorId;
   const from = optionalText(query.from, 10);
   const to = optionalText(query.to, 10);
   if (from && DATE.test(from)) filter.at = { ...(filter.at as object), $gte: new Date(from) };
@@ -43,6 +58,11 @@ export async function listAudit(
         label: row.target?.label ?? null,
       },
       details: row.details ?? {},
+      actorLabel: actorLabel(row.actor, (row.details ?? {}) as Record<string, unknown>),
+      fromStatus: statusText((row.details as Record<string, unknown> | undefined)?.from),
+      toStatus:
+        statusText((row.details as Record<string, unknown> | undefined)?.to) ??
+        statusText((row.details as Record<string, unknown> | undefined)?.status),
     })),
     page: page.page,
     pageSize: page.pageSize,
