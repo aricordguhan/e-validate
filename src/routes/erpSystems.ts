@@ -28,7 +28,9 @@ export function createErpRouter(settings: AuthSettings): Router {
     validateBody(ErpNameSchema),
     asyncRoute(async (req, res) => {
       const company = companyParam(req.user!, req.query as Record<string, unknown>);
-      res.status(201).json(await erp.createErpSystem(req.user!, req.body.name, company, settings));
+      res
+        .status(201)
+        .json(await erp.createErpSystem(req.user!, req.body.name, req.body.type, company, settings));
     }),
   );
 

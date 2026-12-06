@@ -51,6 +51,7 @@ export const AUDIT_ACTIONS = [
   'company.create',
   'company.suspend',
   'company.update',
+  'company.delete',
   'user.create',
   'user.update',
   'user.deactivate',

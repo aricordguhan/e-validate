@@ -83,6 +83,8 @@ export const ErpUpdateSchema = z
     message: 'nothing to change',
   });
 
+export const ERP_TYPES = ['SAP', 'Oracle', 'Microsoft', 'Other'] as const;
+
 export const ErpNameSchema = z.strictObject({
   name: z
     .string()
@@ -90,6 +92,7 @@ export const ErpNameSchema = z.strictObject({
     .min(2)
     .max(80)
     .regex(/^[A-Za-z0-9._-]+$/, 'use letters, digits, dot, dash or underscore'),
+  type: z.enum(ERP_TYPES).optional(),
 });
 
 const HttpsUrl = z

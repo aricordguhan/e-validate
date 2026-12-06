@@ -85,5 +85,13 @@ export function createCompaniesRouter(settings: AuthSettings): Router {
     }),
   );
 
+  router.delete(
+    '/:id',
+    requireRole('superadmin'),
+    asyncRoute(async (req, res) => {
+      res.json(await companies.deleteCompany(req.user!, String(req.params.id)));
+    }),
+  );
+
   return router;
 }

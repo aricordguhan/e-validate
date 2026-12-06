@@ -11,19 +11,23 @@ import type { AuthSettings } from './authService.js';
 export function erpDto(system: {
   _id: Types.ObjectId;
   name: string;
+  type?: string | null;
   keyPrefix: string;
   status: string;
   autoSubmit?: boolean | null;
   lastUsedAt?: Date | null;
+  keyChangedAt?: Date | null;
   createdAt?: Date;
 }) {
   return {
     id: String(system._id),
     name: system.name,
+    type: system.type ?? 'Other',
     keyPrefix: system.keyPrefix,
     status: system.status,
     autoSubmit: system.autoSubmit === true,
     lastUsedAt: system.lastUsedAt ? system.lastUsedAt.toISOString() : null,
+    keyChangedAt: system.keyChangedAt ? system.keyChangedAt.toISOString() : null,
     createdAt: system.createdAt ? system.createdAt.toISOString() : null,
   };
 }
@@ -48,6 +52,7 @@ export async function listErpSystems(actor: AuthUser, companyId?: string) {
 export async function createErpSystem(
   actor: AuthUser,
   name: string,
+  type: 'SAP' | 'Oracle' | 'Microsoft' | 'Other' | undefined,
   companyId: string | undefined,
   settings: AuthSettings,
 ) {
@@ -56,6 +61,7 @@ export async function createErpSystem(
   const system = await ErpSystem.create({
     companyId: company,
     name,
+    type: type ?? 'Other',
     keyHash: apiKeyHash(generated.key, settings.apiKeyPepper),
     keyPrefix: generated.prefix,
     status: 'active',
@@ -66,6 +72,7 @@ export async function createErpSystem(
     actor: { type: 'user', id: actor.id, role: actor.role },
     action: 'erp.create',
     target: { type: 'erp', id: String(system._id), label: name },
+    details: { type: system.type },
   });
   return { erpSystem: erpDto(system), apiKey: generated.key };
 }
@@ -110,6 +117,7 @@ export async function rotateErpKey(
   const generated = generateApiKey();
   system.keyHash = apiKeyHash(generated.key, settings.apiKeyPepper);
   system.keyPrefix = generated.prefix;
+  system.keyChangedAt = new Date();
   await system.save();
   await writeAudit({
     companyId: String(system.companyId),

@@ -3,11 +3,12 @@ import { Types } from 'mongoose';
 import type { CompanyCreateBody, CompanyUpdateSchema } from '../shared/index.js';
 import type { z } from 'zod';
 import { withTransaction } from '../db.js';
-import { Company, Document, RefreshToken, User } from '../models/index.js';
+import { Batch, Company, Document, DrcPush, ErpSystem, RefreshToken, User } from '../models/index.js';
 import { encryptValue } from '../security/crypto.js';
 import { emailHash, hashPassword } from '../security/hashing.js';
 import type { AuthUser } from '../security/scope.js';
 import { escapeRegex, type Page } from '../utils/pagination.js';
+import { HttpError } from '../utils/errors.js';
 import { writeAudit } from './auditService.js';
 import { notFound, parseObjectId } from './permissions.js';
 import type { AuthSettings } from './authService.js';
@@ -208,4 +209,34 @@ export async function currentCompany(companyId: Types.ObjectId) {
   const company = await Company.findById(companyId).lean();
   if (!company) throw notFound();
   return { id: String(company._id), name: company.name, trn: company.trn, status: company.status };
+}
+
+// Delete an empty company. Companies with any data must be suspended instead.
+export async function deleteCompany(actor: AuthUser, id: string) {
+  const company = await Company.findById(parseObjectId(id)).exec();
+  if (!company) throw notFound();
+  const companyId = company._id;
+  const [users, documents, batches, erpSystems, drcPushes] = await Promise.all([
+    User.exists({ companyId }),
+    Document.exists({ companyId }),
+    Batch.exists({ companyId }),
+    ErpSystem.exists({ companyId }),
+    DrcPush.exists({ companyId }),
+  ]);
+  if (users || documents || batches || erpSystems || drcPushes) {
+    throw new HttpError(
+      409,
+      'company_not_empty',
+      'This company still has data and cannot be deleted. Suspend it instead.',
+    );
+  }
+  await company.deleteOne();
+  await writeAudit({
+    companyId: String(companyId),
+    actor: { type: 'user', id: actor.id, role: actor.role },
+    action: 'company.delete',
+    target: { type: 'company', id: String(companyId), label: company.name },
+    details: { name: company.name, trn: company.trn },
+  });
+  return { id: String(companyId), deleted: true };
 }
