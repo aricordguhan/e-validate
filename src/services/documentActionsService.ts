@@ -19,7 +19,7 @@ export const CANCEL_MESSAGE =
 export const STATUS_CHECKED_NOTE =
   'Waiting for the result that SAP DRC pushes back (this connector does not poll)';
 
-export type BulkAction = 'submit' | 'revalidate' | 'discard' | 'cancel' | 'fixes';
+export type BulkAction = 'submit' | 'revalidate' | 'discard' | 'cancel' | 'fixes' | 'check';
 
 export interface BulkResult {
   id: string;
@@ -68,6 +68,8 @@ export async function bulkDocuments(
       else if (action === 'revalidate') await revalidateDocument(actor, id, companyParam);
       else if (action === 'discard') await discardDocument(actor, id, reason, companyParam);
       else if (action === 'fixes') await applyAllFixes(actor, id, companyParam);
+      // A document that is not SUBMITTED gets a 409 here; that is reported on its row only.
+      else if (action === 'check') await checkStatus(actor, id, companyParam);
       else throw cancelNotSupported();
       results.push({ id, ok: true });
     } catch (err) {

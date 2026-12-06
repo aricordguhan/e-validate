@@ -1,7 +1,9 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import express from 'express';
 import multer from 'multer';
-import { Batch, Document } from '../models/index.js';
+import { Batch, Document, User } from '../models/index.js';
+import { fullNamesById } from '../services/userService.js';
+import { IngestUploadBodySchema } from '../shared/index.js';
 import { scopeFilter } from '../security/scope.js';
 import { asyncRoute } from '../utils/asyncRoute.js';
 import { verifyJwt } from '../middleware/verifyJwt.js';
@@ -12,7 +14,7 @@ import { companyParam, parseObjectId, notFound } from '../services/permissions.j
 import { parsePage } from '../utils/pagination.js';
 import { HttpError } from '../utils/errors.js';
 import { oneOf } from '../utils/query.js';
-import { csvTemplate, JSON_SAMPLE, templateExample, templateHeader } from '../ingest/templates.js';
+import { csvTemplate, JSON_SAMPLE, templateExample, templateHeader, XML_SAMPLE } from '../ingest/templates.js';
 import { excelTemplate } from '../ingest/xlsx.js';
 import * as ingest from '../services/ingestService.js';
 
@@ -81,6 +83,22 @@ function readMultipart(req: Request, res: Response, next: NextFunction): void {
 }
 
 // The file and its name: from a multipart "file" part, or the raw body.
+// sourceSystem: from the multipart form field, else from the query string. Checked by the shared schema.
+function sourceSystemOf(req: Request): string | undefined {
+  const fields: Record<string, unknown> =
+    req.file && req.body && !Buffer.isBuffer(req.body) ? (req.body as Record<string, unknown>) : {};
+  const query = req.query as Record<string, unknown>;
+  const parsed = IngestUploadBodySchema.safeParse({ sourceSystem: fields.sourceSystem ?? query.sourceSystem });
+  if (!parsed.success) {
+    throw new HttpError(
+      400,
+      'validation_failed',
+      'sourceSystem must be at most 60 letters, digits, dots, dashes or underscores.',
+    );
+  }
+  return parsed.data.sourceSystem;
+}
+
 function uploadOf(req: Request): { buffer: Buffer; uploadedName?: string } {
   if (req.file) return { buffer: requireBody(req.file.buffer), uploadedName: req.file.originalname };
   return { buffer: requireBody(req.body as Buffer) };
@@ -98,9 +116,13 @@ export function createIngestRouter(settings: AuthSettings): Router {
   router.get(
     '/templates/:format',
     asyncRoute(async (req, res) => {
-      const format = oneOf(req.params.format, ['json', 'csv', 'xlsx'] as const);
+      const format = oneOf(req.params.format, ['json', 'xml', 'csv', 'xlsx'] as const);
       if (format === 'json') {
         res.type('application/json').send(JSON.stringify(JSON_SAMPLE, null, 2));
+        return;
+      }
+      if (format === 'xml') {
+        res.type('application/xml').send(XML_SAMPLE);
         return;
       }
       if (format === 'csv') {
@@ -136,8 +158,9 @@ export function createIngestRouter(settings: AuthSettings): Router {
     asyncRoute(async (req, res) => {
       const { buffer, uploadedName } = uploadOf(req);
       const options = readOptions(req.query as Record<string, unknown>, uploadedName);
+      const sourceSystem = sourceSystemOf(req);
       const company = companyParam(req.user!, req.query as Record<string, unknown>);
-      const result = await ingest.upload(req.user!, company, buffer, options);
+      const result = await ingest.upload(req.user!, company, buffer, { ...options, sourceSystem });
       res.status(201).json(result);
     }),
   );
@@ -160,14 +183,21 @@ export function createBatchesRouter(settings: AuthSettings): Router {
         Batch.find(scope).sort({ createdAt: -1 }).skip(page.skip).limit(page.pageSize).lean(),
         Batch.countDocuments(scope),
       ]);
+      // The uploader's name for each batch; the users are of the batch's own company.
+      const owners = await User.find({ _id: { $in: items.map((batch) => batch.ownerId) } })
+        .select('fullName')
+        .lean();
+      const names = fullNamesById(owners, settings.userDataKeys);
       res.json({
         items: items.map((batch) => ({
           id: String(batch._id),
           fileName: batch.fileName,
           format: batch.format,
+          sourceSystem: batch.sourceSystem ?? null,
           counts: batch.counts,
           status: batch.status,
           createdAt: batch.createdAt,
+          createdBy: names.get(String(batch.ownerId)) ?? null,
         })),
         page: page.page,
         pageSize: page.pageSize,

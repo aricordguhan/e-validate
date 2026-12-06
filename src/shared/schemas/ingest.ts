@@ -112,3 +112,16 @@ export type InvoiceInput = z.infer<typeof InvoiceInputSchema>;
 // ERP API body: one invoice, an array of invoices, or { documents: [...] }. At most 100 per request.
 export const MAX_ERP_INVOICES = 100;
 export const MAX_FILE_INVOICES = 5000;
+
+// Optional fields sent with a file upload (multipart form field or query string).
+// sourceSystem names the system the file came from; without it the source is "upload:<format>".
+export const SourceSystemSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .regex(/^[A-Za-z0-9._-]+$/, 'may use letters, digits, dot, dash and underscore only');
+export const IngestUploadBodySchema = z.object({
+  sourceSystem: z.preprocess((value) => (value === '' ? undefined : value), SourceSystemSchema.optional()),
+});
+export type IngestUploadBody = z.infer<typeof IngestUploadBodySchema>;

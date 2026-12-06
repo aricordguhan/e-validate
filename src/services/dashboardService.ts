@@ -17,13 +17,25 @@ function dateFormat(period: Period): string {
 
 export async function dashboardStats(actor: AuthUser, companyParam: string | undefined, period: Period) {
   const match = castIds(scopeFilter(actor, companyParam));
-  const [byStatus, bySource, totals, byPeriod, byCompany] = await Promise.all([
+  const [byStatus, bySource, byCountry, totals, byPeriod, byCompany] = await Promise.all([
     Document.aggregate([{ $match: match }, { $group: { _id: '$status', count: { $sum: 1 } } }]),
     Document.aggregate([
       { $match: match },
       { $group: { _id: '$sourceSystem', count: { $sum: 1 } } },
       { $sort: { count: -1 } },
       { $limit: 10 },
+    ]),
+    Document.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: '$country',
+          count: { $sum: 1 },
+          taxTotal: { $sum: { $toDouble: '$totals.vatTotal' } },
+        },
+      },
+      { $sort: { count: -1 } },
+      { $limit: 50 },
     ]),
     Document.aggregate([
       { $match: match },
@@ -68,6 +80,11 @@ export async function dashboardStats(actor: AuthUser, companyParam: string | und
     bySource: bySource.map((row) => ({
       source: (row._id as string) ?? 'unknown',
       count: row.count as number,
+    })),
+    byCountry: byCountry.map((row) => ({
+      country: (row._id as string) ?? 'unknown',
+      count: row.count as number,
+      taxTotal: Number(((row.taxTotal as number | undefined) ?? 0).toFixed(2)),
     })),
     byPeriod: byPeriod.reverse().map((row) => ({
       period: row._id as string,

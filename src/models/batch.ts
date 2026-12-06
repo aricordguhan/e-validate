@@ -11,6 +11,8 @@ const batchSchema = new Schema(
     fileSize: { type: Number, required: true, min: 0 },
     sha256: { type: String, required: true, match: [/^[a-f0-9]{64}$/, 'sha256 must be 64 hex characters'] },
     format: { type: String, enum: INGEST_FORMATS, required: true },
+    // The system the file came from (upload form field), else "upload:<format>". Older batches have none.
+    sourceSystem: { type: String, maxlength: 60 },
     counts: {
       total: { type: Number, default: 0, min: 0 },
       ready: { type: Number, default: 0, min: 0 },

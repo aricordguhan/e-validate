@@ -463,6 +463,8 @@ export interface UploadOptions {
   submitValid: boolean;
   expectedSha256?: string;
   fileName: string;
+  // The system the file came from; "upload:<format>" when not given.
+  sourceSystem?: string;
 }
 
 export function safeFileName(name: string, format: IngestFormat): string {
@@ -560,6 +562,7 @@ export async function upload(
   }
 
   const ownerId = new Types.ObjectId(actor.id);
+  const sourceSystem = options.sourceSystem ?? `upload:${options.format}`;
   return withTransaction(async (session) => {
     const [batch] = await Batch.create(
       [
@@ -571,6 +574,7 @@ export async function upload(
           fileSize: buffer.length,
           sha256: fileSha256,
           format: options.format,
+          sourceSystem,
           counts: { total: candidates.length, ready: 0, failed: 0, replaced: 0, duplicates: 0 },
           status: 'imported',
         },
@@ -584,7 +588,7 @@ export async function upload(
       actor: { type: 'user', id: actor.id, role: actor.role },
       ownerId,
       ownerType: 'user',
-      sourceSystem: `upload:${options.format}`,
+      sourceSystem,
       batchId: batch._id,
       submitValid: options.submitValid,
       session,

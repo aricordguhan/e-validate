@@ -35,3 +35,8 @@ export function toPublicUser(user: UserRecord, keyRing: KeyRing): PublicUser {
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
   };
 }
+
+// Display names for the users a list refers to (e.g. the uploader of each batch).
+export function fullNamesById(users: Pick<UserRecord, '_id' | 'fullName'>[], keyRing: KeyRing): Map<string, string> {
+  return new Map(users.map((user) => [user._id.toString(), decryptValue(user.fullName, keyRing)]));
+}
